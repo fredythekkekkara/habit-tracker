@@ -21,11 +21,13 @@
       r.dataset.scheme = t.mode === 'dark' || (t.mode !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
       r.dataset.accent = t.accent || 'pine'; } catch (e) {}
   </script>
+  <script src="capacitor.js"></script>
   <script src="app.js" defer></script>
 </head>
 <body>
   <div id="app"><noscript>Turn on JavaScript to use Tend.</noscript></div>
   <div id="modal"></div>
+  <div id="alarm"></div>
   <div id="toast" role="status" aria-live="polite"></div>
   <div id="tip" aria-hidden="true"></div>
 </body>

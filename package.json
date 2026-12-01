@@ -1,0 +1,20 @@
+{
+  "name": "tend",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Tend: habits and day plans for the whole family",
+  "scripts": {
+    "test": "node test/backend.test.js",
+    "serve": "node test/mock-server.js 8787",
+    "vendor": "cp node_modules/@capacitor/core/dist/capacitor.js web/capacitor.js",
+    "sync": "npm run vendor && npx cap sync"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.6.0",
+    "@capacitor/core": "^7.6.0",
+    "@capacitor/ios": "^7.6.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.6.0"
+  }
+}

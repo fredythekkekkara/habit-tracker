@@ -1,0 +1,7 @@
+{
+  "appId": "app.tend.family",
+  "appName": "Tend",
+  "webDir": "web",
+  "android": { "allowMixedContent": false },
+  "ios": { "contentInset": "never" }
+}

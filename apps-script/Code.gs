@@ -8,16 +8,16 @@
  * Tabs (created automatically): Persons, Habits, Logs, Schedule, Checks.
  */
 
-const VERSION = 1;
+const VERSION = 2;
 const TOKEN_DAYS = 90;          // how long a device stays logged in
 const MAX_FAILED_LOGINS = 5;    // per name, then locked for 5 minutes
 const MAX_CELL = 500;           // max characters stored per cell
 
 const TABLES = {
   Persons:  ['id', 'name', 'role', 'color', 'pin_salt', 'pin_hash', 'created_at', 'updated_at', 'deleted'],
-  Habits:   ['id', 'person_id', 'name', 'icon', 'type', 'target', 'unit', 'days', 'color', 'sort', 'created_at', 'updated_at', 'deleted'],
+  Habits:   ['id', 'person_id', 'name', 'icon', 'type', 'target', 'unit', 'days', 'color', 'sort', 'created_at', 'updated_at', 'deleted', 'remind'],
   Logs:     ['id', 'person_id', 'habit_id', 'date', 'value', 'updated_at', 'deleted'],
-  Schedule: ['id', 'person_id', 'title', 'category', 'color', 'start', 'end', 'date', 'days', 'start_date', 'skip', 'note', 'updated_at', 'deleted'],
+  Schedule: ['id', 'person_id', 'title', 'category', 'color', 'start', 'end', 'date', 'days', 'start_date', 'skip', 'note', 'updated_at', 'deleted', 'habit_id', 'remind'],
   Checks:   ['id', 'person_id', 'schedule_id', 'date', 'done', 'updated_at', 'deleted'],
 };
 const SYNC_TABLES = ['Habits', 'Logs', 'Schedule', 'Checks'];
@@ -226,7 +226,7 @@ function canAccess_(me, personId) {
 
 /** Everything the logged-in person may see. Admins get everyone's data. */
 function pull_(me) {
-  const res = { ok: true, me: public_(me) };
+  const res = { ok: true, version: VERSION, me: public_(me) };
   const persons = new Table_('Persons').live();
   res.persons = persons.filter(p => canAccess_(me, p.id)).map(public_);
   SYNC_TABLES.forEach(t => {

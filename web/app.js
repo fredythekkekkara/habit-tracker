@@ -78,6 +78,10 @@ const I = (() => {
     up: s('<path d="M18 15l-6-6-6 6"/>'),
     down: s('<path d="M6 9l6 6 6-6"/>'),
     sync: s('<path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/>'),
+    bell: s('<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>'),
+    clock: s('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
+    calPlus: s('<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M12 13v6M9 16h6"/>'),
+    warn: s('<path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>'),
     flame: s('<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>'),
   };
 })();
@@ -89,7 +93,7 @@ const wordmark = () => `<span class="wordmark">${logo()}tend</span>`;
 const KEY = 'habit-tracker.v1';
 const defaults = () => ({ mode: null, apiUrl: '', token: '', meId: '', viewPersonId: '', persons: [], habits: [], logs: [], schedule: [], checks: [], outbox: [], lastSync: 0, theme: { mode: 'system', accent: 'pine' } });
 const S = (() => { try { return Object.assign(defaults(), JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { return defaults(); } })();
-function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { console.warn(e); } }
+function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { console.warn(e); } if (typeof queueAlarms === 'function') queueAlarms(); }
 
 const ui = { date: today(), planDate: today(), range: 30, auth: '', authErr: '', sync: 'idle', syncMsg: '', just: null, introUntil: 0, introDone: false };
 
@@ -163,6 +167,7 @@ async function syncNow() {
 }
 function merge(d) {
   S.persons = d.persons || [];
+  S.serverVersion = d.version || 1;
   if (d.me && !S.persons.some(p => p.id === d.me.id)) S.persons.push(d.me);
   for (const key of Object.keys(TABLE)) {
     const map = new Map((d[key] || []).map(r => [r.id, r]));
@@ -331,7 +336,11 @@ function segmentsOn(pid, d) {
   return out.sort((a, b) => a.s - b.s || b.e - a.e);
 }
 const checkId = (b, d) => b.id + '|' + d;
-const isChecked = (b, d) => S.checks.some(c => c.id === checkId(b, d) && c.deleted !== '1' && c.done === '1');
+function isChecked(b, d) {
+  const h = b.habit_id && S.habits.find(x => x.id === b.habit_id && x.deleted !== '1');
+  if (h) return isDone(h, d, buildLogs());
+  return S.checks.some(c => c.id === checkId(b, d) && c.deleted !== '1' && c.done === '1');
+}
 /** Minutes per category in fixed category order, plus unplanned time. */
 function minutesByCat(segs) {
   const m = {};
@@ -422,7 +431,7 @@ function vConnect() {
   return `<div class="auth"><form class="auth-card" data-form="connect">
     <button type="button" class="link back" data-act="authStep" data-v="">${I.left} Back</button>
     <h1>Connect your Google Sheet</h1>
-    <p>Paste the Web App URL from your Apps Script deployment. It ends with <code>/exec</code>. The README shows where to find it.</p>
+    <p>Paste the Web App URL from your Apps Script deployment (it ends with <code>/exec</code>), or the invite link someone sent you.</p>
     <label>Web App URL<input name="url" type="url" required placeholder="https://script.google.com/macros/s/…/exec" value="${esc(S.apiUrl)}" autofocus></label>
     ${ui.authErr ? `<p class="err" role="alert">${esc(ui.authErr)}</p>` : ''}
     <button class="btn primary block">Connect</button>
@@ -561,11 +570,14 @@ function habitRow(h, d, L) {
       <button class="stepval" data-act="enterValue" data-id="${h.id}" aria-label="${esc(h.name)}: ${fmtVal(h, v)}. Enter an amount">${fmtVal(h, v)}</button>
       <button class="icon-btn add" data-act="stepHabit" data-id="${h.id}" data-v="1" aria-label="${esc(h.name)}: add ${fmtVal(h, stepOf(h))}">${I.plus}</button></div>`;
   }
+  const lb = linkedBlocks(h, d)[0];
+  const planned = lb ? `<span class="planned">${I.cal}${fmtMin(toMin(lb.start))}</span>` : '';
+  const sched = `<button class="icon-btn sched" data-act="scheduleHabit" data-id="${h.id}" aria-label="${lb ? `Move ${esc(h.name)} to another time` : `Plan a time for ${esc(h.name)}`}" data-tip="${lb ? 'Move to another time' : 'Plan a time'}">${I.clock}</button>`;
   return `<div class="hrow ${ok ? 'done' : ''} ${ui.just === h.id ? 'just' : ''}" style="--c:${col(h.color)}">
     <div class="hicon" aria-hidden="true">${esc(h.icon || '•')}</div>
-    <div style="min-width:0"><div class="hname">${esc(h.name)}</div><div class="hmeta">${meta} ${streak}</div>
+    <div style="min-width:0"><div class="hname">${esc(h.name)}</div><div class="hmeta">${meta} ${streak} ${planned}</div>
       <div class="hbar"><i data-k="hb-${h.id}" style="--p:${Math.min(1, v / t)}"></i></div></div>
-    <div>${ctl}</div></div>`;
+    <div class="hctl">${sched}${ctl}</div></div>`;
 }
 
 const HP = 54; // timeline px per hour
@@ -590,7 +602,7 @@ function vPlanner() {
     return `<div class="blk ${done ? 'done' : ''} ${h < 44 ? 'thin' : ''}" role="button" tabindex="0" data-act="editBlock" data-id="${s.b.id}" data-d="${s.date}" aria-label="${esc(s.b.title)}, ${blockTime(s.b)}. Edit"
       style="top:${s.s / 60 * HP + 1}px;height:${h}px;left:calc(var(--gut) + (100% - var(--gut)) * ${s.lane / s.n});width:calc((100% - var(--gut)) / ${s.n} - 6px);--c:${blockColor(s.b)}">
       <button class="blk-tick" data-act="toggleCheck" data-id="${s.b.id}" data-d="${s.date}" aria-pressed="${done}" aria-label="${esc(s.b.title)}: mark ${done ? 'not done' : 'done'}">${done ? I.tick : ''}</button>
-      <div class="blk-t"><strong>${esc(s.b.title)}</strong><small>${blockTime(s.b)}${s.b.date ? '' : ', ' + repeatLabel(s.b).toLowerCase()}</small></div></div>`;
+      <div class="blk-t"><strong>${s.b.habit_id && habitById(s.b.habit_id) ? esc(habitById(s.b.habit_id).icon || '') + ' ' : ''}${esc(s.b.title)}${s.b.remind != null && s.b.remind !== '' ? ` <span class="bell" aria-label="has a reminder">${I.bell}</span>` : ''}</strong><small>${blockTime(s.b)}${s.b.date ? '' : ', ' + repeatLabel(s.b).toLowerCase()}</small></div></div>`;
   }).join('');
   return `${dateNav(d, 'shiftPlan')}
   <section class="panel">
@@ -690,9 +702,10 @@ function vHabits() {
   return `<div class="sec-h"><p class="muted">${p.id === S.meId ? 'Your habits.' : `${esc(p.name)}'s habits.`} Use the arrows to change their order.</p><button class="btn primary" data-act="editHabit">${I.plus} New habit</button></div>
   ${hs.length ? `<div class="list">${hs.map((h, i) => `<div class="li" style="--c:${col(h.color)}">
       <span class="hicon" aria-hidden="true">${esc(h.icon || '•')}</span>
-      <div class="grow"><strong>${esc(h.name)}</strong><small class="muted">${h.type === 'check' ? 'Yes or no' : h.type === 'count' ? `${fmtNum(target(h))} ${esc(h.unit || '')}` : fmtHrs(target(h))}, ${repeatLabel({ days: h.days || '0123456' }).toLowerCase()}</small></div>
+      <div class="grow"><strong>${esc(h.name)}</strong><small class="muted">${h.type === 'check' ? 'Yes or no' : h.type === 'count' ? `${fmtNum(target(h))} ${esc(h.unit || '')}` : fmtHrs(target(h))}, ${repeatLabel({ days: h.days || '0123456' }).toLowerCase()}${h.remind ? `, reminders at ${h.remind.split(',').join(', ')}` : ''}</small></div>
       <button class="icon-btn" data-act="moveHabit" data-id="${h.id}" data-v="-1" ${i === 0 ? 'disabled' : ''} aria-label="Move ${esc(h.name)} up">${I.up}</button>
       <button class="icon-btn" data-act="moveHabit" data-id="${h.id}" data-v="1" ${i === hs.length - 1 ? 'disabled' : ''} aria-label="Move ${esc(h.name)} down">${I.down}</button>
+      <button class="icon-btn" data-act="addToPlanner" data-id="${h.id}" aria-label="Add ${esc(h.name)} to the planner" data-tip="Add to the planner">${I.calPlus}</button>
       <button class="icon-btn" data-act="editHabit" data-id="${h.id}" aria-label="Edit ${esc(h.name)}">${I.edit}</button></div>`).join('')}</div>` : ''}
   <section class="panel"><h2>Ideas to start with</h2>${templateChips()}</section>`;
 }
@@ -700,7 +713,7 @@ function vHabits() {
 function vSettings() {
   const m = me(), th = S.theme || {};
   const invite = S.mode === 'server' ? `${location.origin}${location.pathname}?api=${encodeURIComponent(S.apiUrl)}` : '';
-  return `<div class="grid two">
+  return `${S.mode === 'server' && (S.serverVersion || 1) < 2 ? `<div class="notice">${I.warn}<div><strong>Update your Apps Script to save reminders.</strong> Paste the new <code>Code.gs</code> from GitHub into your Sheet's Apps Script, then use Deploy, Manage deployments, Edit, New version.</div></div>` : ''}<div class="grid two">
   <section class="panel"><h2>Your account</h2>
     <div class="row">${avatar(m, true)}<div><strong>${esc(m.name)}</strong><br><small class="muted">${m.role === 'admin' ? 'Admin' : 'Member'}</small></div></div>
     <div class="row wrap"><button class="btn" data-act="editPerson" data-id="${m.id}">Edit profile and PIN</button><button class="btn danger" data-act="logout">Log out</button></div>
@@ -716,6 +729,7 @@ function vSettings() {
     : `<p class="muted">Data is saved in this browser only. To sync across devices, set up a Google Sheet (see the README) and connect it.</p>
       <div class="row wrap"><button class="btn" data-act="exportJson">Download a backup</button><button class="btn danger" data-act="wipeLocal">Erase data on this device</button></div>`}
   </section>
+  ${remindersPanel()}
   <section class="panel"><h2>Install Tend</h2>
     <ul class="install"><li><strong>iPhone and iPad:</strong> open in Safari, tap Share, then Add to Home Screen.</li>
     <li><strong>Android:</strong> open in Chrome, tap the menu, then Install app.</li>
@@ -723,6 +737,30 @@ function vSettings() {
     <li><strong>TV:</strong> open the link in the TV's browser and move around with the arrow keys and OK.</li></ul>
     ${deferredInstall ? `<button class="btn primary" data-act="install">Install Tend</button>` : ''}
   </section></div>`;
+}
+
+
+function apkUrl() {
+  const m = location.hostname.match(/^([^.]+)\.github\.io$/), repo = location.pathname.split('/').filter(Boolean)[0];
+  return m && repo ? `https://github.com/${m[1]}/${repo}/releases/download/android-latest/tend.apk` : '';
+}
+function remindersPanel() {
+  if (isNative()) {
+    if (!ui.nstAt || Date.now() - ui.nstAt > 4000) { ui.nstAt = Date.now(); nativeStatus().then(r => { ui.nst = r; if (route() === 'settings') renderSoft(); }); }
+    const st = ui.nst || {}, row = (label, ok, act, btn) => `<div class="perm"><span>${label}</span>${ok ? `<b class="okay">${I.tick} Allowed</b>` : `<button class="btn sm" data-act="${act}">${btn}</button>`}</div>`;
+    const next = upcomingAlarms()[0];
+    return `<section class="panel"><h2>Reminders and alarms</h2>
+      <p class="muted">Reminders ring and vibrate until you choose Snooze, Move, Done or Dismiss, even when the phone is locked.</p>
+      <div class="perms">${row('Notifications', st.notifications, 'allowNotifications', 'Allow')}
+        ${st.exactAlarms === undefined ? '' : row('Exact alarm times', st.exactAlarms, 'openExactSettings', 'Open settings')}
+        ${st.fullScreen === undefined ? '' : row('Full-screen alarm when locked', st.fullScreen, 'openFullScreenSettings', 'Open settings')}</div>
+      <p class="small">${next ? `Next: <b>${esc(next.title)}</b> at ${fmtMin(new Date(next.at).getHours() * 60 + new Date(next.at).getMinutes())}${new Date(next.at).toDateString() === new Date().toDateString() ? '' : ' tomorrow'}` : '<span class="muted">No reminders in the next two days.</span>'}</p>
+      <button class="btn" data-act="testAlarm">${I.bell} Test an alarm</button></section>`;
+  }
+  const apk = apkUrl();
+  return `<section class="panel"><h2>Reminders and alarms</h2>
+    <p class="muted">In the browser, reminders ring while Tend is open${'vibrate' in navigator ? ' and vibrate on Android' : ''}. For alarms that ring and vibrate until you respond, even when the phone is locked, install the Android app.</p>
+    <div class="row wrap"><button class="btn" data-act="testAlarm">${I.bell} Test a reminder</button>${apk ? `<a class="btn primary" href="${apk}">Download the Android app</a>` : ''}</div></section>`;
 }
 
 /* ================= modals ================= */
@@ -759,17 +797,21 @@ function habitModal(h, tpl) {
     <div class="row f-target"><label class="grow">Daily goal<input name="target" type="number" min="1" step="any" value="${esc(h.target)}"></label>
       <label class="grow f-unit">Unit<input name="unit" maxlength="20" value="${esc(h.type === 'duration' ? '' : h.unit)}" placeholder="glasses, pages, steps"></label><span class="f-min muted">minutes</span></div>
     <fieldset><legend>Repeat on</legend>${dayPick(h.days || '0123456')}</fieldset>
+    <fieldset><legend>Reminders</legend><div class="times">${(h.remind || '').split(',').filter(Boolean).map(remindChip).join('')}<button type="button" class="chip" data-act="addRemind">${I.plus} Add a time</button></div>
+      <p class="muted small">${isNative() ? 'Your phone rings and vibrates at these times until you respond.' : 'Reminders ring while Tend is open. Install the phone app for alarms that ring even when the phone is locked.'}</p></fieldset>
     <fieldset><legend>Color</legend>${colorPick('color', h.color)}</fieldset>
+    ${isNew ? '' : `<button type="button" class="btn block" data-act="addToPlanner" data-id="${h.id}">${I.calPlus} Add to the planner</button>`}
     <p class="err" role="alert" hidden></p>
     <div class="row between">${isNew ? '<span></span>' : `<button type="button" class="btn danger" data-act="deleteHabit" data-id="${h.id}">Delete habit</button>`}<button class="btn primary">${isNew ? 'Add habit' : 'Save changes'}</button></div>
   </form>`);
 }
 
-function blockModal(b, d, startMin) {
+function blockModal(b, d, startMin, preset) {
   const isNew = !b;
   const s = startMin ?? Math.min(23 * 60, Math.ceil(nowMin() / 30) * 30);
-  b = b || { title: '', category: 'personal', start: fmtMin(s), end: fmtMin(Math.min(s + 60, 1439)), date: d, days: '' };
-  const rep = b.date ? 'once' : b.days === '0123456' ? 'daily' : b.days === '12345' ? 'weekdays' : b.days === '06' ? 'weekends' : 'custom';
+  b = b || { title: '', category: 'personal', start: fmtMin(s), end: fmtMin(Math.min(s + 60, 1439)), date: d, days: '', remind: '', habit_id: '', ...(preset || {}) };
+  const rep = preset?.repeat || (b.date ? 'once' : b.days === '0123456' ? 'daily' : b.days === '12345' ? 'weekdays' : b.days === '06' ? 'weekends' : 'custom');
+  const hs = habitsOf(isNew ? viewP().id : b.person_id);
   const done = !isNew && isChecked(b, d);
   const ck = catKey(b);
   modal(isNew ? 'New activity' : 'Edit activity', `<form data-form="block" data-id="${isNew ? '' : b.id}" data-d="${d}" data-rep="${rep}">
@@ -779,7 +821,11 @@ function blockModal(b, d, startMin) {
     <p class="muted small">An end time earlier than the start, like sleep from 22:30 to 06:30, runs into the next morning.</p>
     <label>Repeat<select name="repeat">${[['once', `Only ${niceDate(d).toLowerCase() === 'today' ? 'today' : niceDate(d)}`], ['daily', 'Every day'], ['weekdays', 'Weekdays (Mon–Fri)'], ['weekends', 'Weekends'], ['custom', 'Choose days']].map(([v, l]) => `<option value="${v}" ${rep === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     <fieldset class="f-days"><legend>Days</legend>${dayPick(b.days || String(parseYmd(d).getDay()))}</fieldset>
+    <div class="row wrap"><label class="grow">Remind me<select name="remind">${REMIND_OPTS.map(([v, l]) => `<option value="${v}" ${String(b.remind ?? '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      ${hs.length ? `<label class="grow">Counts toward habit<select name="habit_id"><option value="">No habit</option>${hs.map(h => `<option value="${h.id}" ${b.habit_id === h.id ? 'selected' : ''}>${esc(h.icon || '')} ${esc(h.name)}</option>`).join('')}</select></label>` : ''}</div>
     <label>Note<input name="note" maxlength="200" value="${esc(b.note || '')}" placeholder="Optional"></label>
+    <div class="conflict-slot"></div>
+    ${isNew ? '' : `<button type="button" class="btn block" data-act="moveBlock" data-id="${b.id}" data-d="${d}">${I.clock} Move to another time</button>`}
     ${isNew ? '' : `<label class="check"><input type="checkbox" name="done" ${done ? 'checked' : ''}> Done on ${niceDate(d).toLowerCase() === 'today' ? 'today' : niceDate(d)}</label>`}
     <p class="err" role="alert" hidden></p>
     <div class="row between">${isNew ? '<span></span>' : `<button type="button" class="btn danger" data-act="deleteBlock" data-id="${b.id}" data-d="${d}">Delete</button>`}<button class="btn primary">${isNew ? 'Add activity' : 'Save changes'}</button></div>
@@ -895,7 +941,7 @@ const ACTIONS = {
   },
   toggleCheck: el => {
     const b = S.schedule.find(x => x.id === el.dataset.id), d = el.dataset.d, was = isChecked(b, d), rect = el.getBoundingClientRect();
-    put('checks', { id: checkId(b, d), person_id: b.person_id, schedule_id: b.id, date: d, done: was ? '' : '1' });
+    setBlockDone(b, d, !was);
     render();
     if (!was) burst(rect, blockColor(b));
   },
@@ -932,7 +978,8 @@ const ACTIONS = {
 function formErr(f, msg) { const p = $('.err', f); if (p) { p.textContent = msg; p.hidden = !msg; } else { ui.authErr = msg; render(); } }
 const FORMS = {
   connect: async (f, v) => {
-    const url = v.url.trim();
+    let url = v.url.trim();
+    try { const inv = new URL(url).searchParams.get('api'); if (inv) url = inv; } catch { }
     if (!/^https:\/\/script\.google(usercontent)?\.com\//.test(url)) throw new Error('That isn\'t an Apps Script Web App URL. It should start with https://script.google.com/');
     S.apiUrl = url;
     const r = await api('status');
@@ -945,7 +992,7 @@ const FORMS = {
     await createAdmin(v.name.trim(), v.pin);
     ui.authErr = ''; location.hash = 'today'; withVT(render);
   },
-  login: async (f, v) => { await login(v.name.trim(), v.pin); ui.authErr = ''; location.hash = isAdmin() && people().length > 1 ? 'family' : 'today'; withVT(render); },
+  login: async (f, v) => { await login(v.name.trim(), v.pin); ui.authErr = ''; queueAlarms(); pullNativeActions(); askNotificationsOnce(); location.hash = isAdmin() && people().length > 1 ? 'family' : 'today'; withVT(render); },
   value: (f, v) => {
     const h = S.habits.find(x => x.id === f.dataset.id), before = val(h, ui.date, buildLogs()), after = Number(v.v) || 0;
     setVal(h, ui.date, after); closeModal(); ui.just = h.id; render(); ui.just = null;
@@ -962,6 +1009,7 @@ const FORMS = {
       target: type === 'check' ? '1' : String(Math.max(1, Number(v.target) || 1)),
       unit: type === 'duration' ? 'min' : type === 'count' ? v.unit.trim() : '',
       days, color: v.color || COLORS[0],
+      remind: [...new Set(fd.getAll('remind').filter(Boolean))].sort().join(','),
     });
     closeModal(); render(); toast(cur ? 'Changes saved' : `Added ${v.name.trim()}`);
   },
@@ -970,14 +1018,22 @@ const FORMS = {
     if (v.start === v.end) throw new Error('Start and end are the same time. Change one of them.');
     const days = { once: '', daily: '0123456', weekdays: '12345', weekends: '06', custom: fd.getAll('days').join('') }[v.repeat];
     if (v.repeat === 'custom' && !days) throw new Error('Choose at least one day.');
+    const pid = cur ? cur.person_id : viewP().id, s0 = toMin(v.start); let e0 = toMin(v.end); if (e0 <= s0) e0 += 1440;
+    const clash = conflictsFor(pid, d, s0, e0, cur ? [cur.id] : []);
+    if (clash.length && f.dataset.ok !== '1') {
+      $('.conflict-slot', f).innerHTML = conflictBox(clash, pid, d, e0 - s0, s0, cur ? [cur.id] : [], 'useSlot');
+      f.dataset.ok = '1'; $('button.primary', f).textContent = 'Save anyway';
+      $('.conflict-slot', f).scrollIntoView({ block: 'nearest', behavior: reduced() ? 'auto' : 'smooth' });
+      return;
+    }
     const row = put('schedule', {
       ...(cur || { id: uid(), person_id: viewP().id }),
-      title: v.title.trim(), category: v.category || 'other', color: '', start: v.start, end: v.end, note: v.note.trim(),
+      title: v.title.trim(), category: v.category || 'other', color: '', start: v.start, end: v.end, note: v.note.trim(), remind: v.remind ?? '', habit_id: v.habit_id || '',
       date: v.repeat === 'once' ? (cur?.date || d) : '', days,
       start_date: v.repeat === 'once' ? '' : (cur && !cur.date && cur.start_date ? (cur.start_date < d ? cur.start_date : d) : d),
     });
-    if (cur && !!v.done !== isChecked(row, d)) put('checks', { id: checkId(row, d), person_id: row.person_id, schedule_id: row.id, date: d, done: v.done ? '1' : '' });
-    closeModal(); render();
+    if (cur && !!v.done !== isChecked(row, d)) setBlockDone(row, d, !!v.done);
+    closeModal(); render(); toast(cur ? 'Changes saved' : `Added ${row.title} at ${fmtMin(toMin(row.start))}`);
   },
   person: async (f, v) => {
     const id = f.dataset.id;
@@ -985,6 +1041,271 @@ const FORMS = {
     closeModal(); toast(id ? 'Changes saved' : `Added ${p.name}. Send them the invite link from Settings.`); render();
   },
 };
+
+/* ================= scheduling: conflicts, habit ↔ planner, move ================= */
+const REMIND_OPTS = [['', 'No reminder'], ['0', 'When it starts'], ['5', '5 minutes before'], ['10', '10 minutes before'], ['15', '15 minutes before'], ['30', '30 minutes before'], ['60', '1 hour before']];
+const habitById = id => S.habits.find(h => h.id === id && h.deleted !== '1');
+const blockDur = b => { const s = toMin(b.start); let e = toMin(b.end); if (e <= s) e += 1440; return e - s; };
+const linkedBlocks = (h, d) => blocksOn(h.person_id, d).filter(b => b.habit_id === h.id).sort((a, b) => toMin(a.start) - toMin(b.start));
+function setBlockDone(b, d, done) {
+  const h = b.habit_id && habitById(b.habit_id);
+  if (h) setVal(h, d, done ? Math.max(target(h), val(h, d, buildLogs())) : 0);
+  else put('checks', { id: checkId(b, d), person_id: b.person_id, schedule_id: b.id, date: d, done: done ? '1' : '' });
+}
+function guessCat(h) {
+  const t = `${h.name} ${h.icon}`;
+  if (/run|walk|gym|exercise|yoga|swim|cycl|workout|stretch|🏃|🚶|💪|🏋/i.test(t)) return 'exercise';
+  if (/read|study|learn|book|homework|practi|📖|✍️|🎸/i.test(t)) return 'study';
+  if (/sleep|nap|bed|😴/i.test(t)) return 'sleep';
+  if (/eat|meal|breakfast|lunch|dinner|cook|🍎|🥗/i.test(t)) return 'meal';
+  if (/clean|tidy|chore|laundry|🧹/i.test(t)) return 'errands';
+  return 'personal';
+}
+/** Activities that overlap [s, e) minutes on date d (e may run past midnight). */
+function conflictsFor(pid, d, s, e, exclude = []) {
+  const hit = [], seen = new Set();
+  const check = (date, a, z) => {
+    for (const seg of segmentsOn(pid, date)) {
+      if (exclude.includes(seg.b.id) || seen.has(seg.b.id + seg.date)) continue;
+      if (a < seg.e && seg.s < z) { seen.add(seg.b.id + seg.date); hit.push(seg); }
+    }
+  };
+  check(d, s, Math.min(e, 1440));
+  if (e > 1440) check(addDays(d, 1), 0, e - 1440);
+  return hit;
+}
+function nextFree(pid, d, dur, from, exclude = []) {
+  for (let t = Math.ceil(from / 5) * 5; t + dur <= 1440; t += 5) if (!conflictsFor(pid, d, t, t + dur, exclude).length) return t;
+  return null;
+}
+function conflictBox(list, pid, d, dur, s, exclude, act) {
+  if (!list.length) return `<div class="conflict ok" role="status">${I.tick} No conflicts. ${fmtMin(s)}–${fmtMin((s + dur) % 1440)} is free.</div>`;
+  const free = nextFree(pid, d, dur, s, exclude) ?? nextFree(pid, d, dur, 0, exclude);
+  return `<div class="conflict" role="alert"><strong>${I.warn} Overlaps with ${plural(list.length, 'activity').replace('activitys', 'activities')}</strong>
+    <ul>${list.map(x => `<li><i style="--c:${blockColor(x.b)}"></i>${esc(x.b.title)}, ${blockTime(x.b)}</li>`).join('')}</ul>
+    ${free != null ? `<button type="button" class="btn sm" data-act="${act}" data-v="${free}">Use the next free slot, ${fmtMin(free)}</button>` : '<span class="muted small">No free slot of this length left on this day.</span>'}</div>`;
+}
+
+/* ---------- clock picker (24h: outer ring 00–11, inner ring 12–23, then minutes) ---------- */
+function clockPicker(min, mode) {
+  const h = Math.floor(min / 60) % 24, m = min % 60;
+  const pos = (i, n, r) => { const a = i / n * 2 * Math.PI - Math.PI / 2; return `left:${50 + r * Math.cos(a)}%;top:${50 + r * Math.sin(a)}%`; };
+  const sel = mode === 'h' ? h : Math.round(m / 5) % 12;
+  const handR = mode === 'h' ? (h >= 12 ? 27 : 40) : 40, handA = mode === 'h' ? (h % 12) / 12 * 360 : (m / 60) * 360;
+  const nums = mode === 'h'
+    ? Array.from({ length: 24 }, (_, i) => `<button type="button" class="cn ${i >= 12 ? 'in' : ''} ${i === h ? 'on' : ''}" style="${pos(i % 12, 12, i >= 12 ? 27 : 40)}" data-act="clockSet" data-v="${i}" aria-label="${pad(i)} hours" aria-pressed="${i === h}">${pad(i)}</button>`).join('')
+    : Array.from({ length: 12 }, (_, i) => `<button type="button" class="cn ${i === sel && m % 5 === 0 ? 'on' : ''}" style="${pos(i, 12, 40)}" data-act="clockSet" data-v="${i * 5}" aria-label="${pad(i * 5)} minutes" aria-pressed="${i * 5 === m}">${pad(i * 5)}</button>`).join('');
+  return `<div class="clock">
+    <div class="clock-read"><button type="button" class="${mode === 'h' ? 'on' : ''}" data-act="clockMode" data-v="h" aria-label="Choose hour">${pad(h)}</button><span>:</span><button type="button" class="${mode === 'm' ? 'on' : ''}" data-act="clockMode" data-v="m" aria-label="Choose minutes">${pad(m)}</button></div>
+    <div class="clock-face ${mode}"><i class="hand" style="--a:${handA}deg;--r:${handR}%"></i><i class="pivot"></i>${nums}</div>
+    <p class="muted small">${mode === 'h' ? 'Outer ring 00–11, inner ring 12–23.' : 'Pick the minutes.'}</p></div>`;
+}
+
+/* ---------- move sheet ---------- */
+let mv = null; // { kind, b?, h?, d, start, dur, scope, mode, fromAlarm }
+function openMove(t, fromAlarm) {
+  closeModal();
+  const d = t.d || today();
+  let b = t.b, start, dur;
+  if (t.kind === 'habit') {
+    b = linkedBlocks(t.h, d)[0];
+    dur = b ? blockDur(b) : (t.h.type === 'duration' ? Math.min(240, target(t.h)) : 30);
+  } else dur = blockDur(b);
+  const base = b ? toMin(b.start) : (d === today() ? Math.ceil((nowMin() + 15) / 15) * 15 : 9 * 60);
+  start = fromAlarm || !b ? Math.min(1440 - 5, d === today() ? Math.max(base, Math.ceil((nowMin() + 15) / 5) * 5) : base) : base;
+  mv = { kind: t.kind, h: t.h, b, d, start: Math.min(start, 1435), dur, scope: 'one', mode: 'h', fromAlarm: fromAlarm || '' };
+  const name = t.kind === 'habit' ? t.h.name : b.title;
+  modal(`Move ${name}`, `<div id="movebody"></div>`);
+  renderMove();
+}
+function moveExclude() { return mv.b ? [mv.b.id] : []; }
+function renderMove() {
+  const el = $('#movebody'); if (!el || !mv) return;
+  const pid = mv.kind === 'habit' ? mv.h.person_id : mv.b.person_id;
+  const list = conflictsFor(pid, mv.d, mv.start, mv.start + mv.dur, moveExclude());
+  const recurring = mv.b && !mv.b.date;
+  const cur = mv.b ? `Now ${blockTime(mv.b)} on ${niceDate(mv.d).toLowerCase() === 'today' ? 'today' : niceDate(mv.d)}.` : `Not planned yet on ${niceDate(mv.d).toLowerCase() === 'today' ? 'today' : niceDate(mv.d)}. Pick a time and Tend adds it to the planner with a reminder.`;
+  el.innerHTML = `<div class="move">
+    <p class="muted">${cur}</p>
+    <div class="quick">${[[15, '+15 min'], [30, '+30 min'], [60, '+1 hour'], [120, '+2 hours']].map(([n, l]) => `<button type="button" class="chip" data-act="moveBy" data-v="${n}">${l}</button>`).join('')}</div>
+    ${clockPicker(mv.start, mv.mode)}
+    <p class="move-to">New time <strong>${fmtMin(mv.start)}–${fmtMin((mv.start + mv.dur) % 1440)}</strong> <span class="muted">(${fmtHrs(mv.dur)})</span></p>
+    ${recurring ? `<div class="seg-ctl" role="group" aria-label="Which days">${[['one', `Only ${niceDate(mv.d).toLowerCase() === 'today' ? 'today' : niceDate(mv.d)}`], ['all', 'Every day it repeats']].map(([v, l]) => `<button type="button" class="${mv.scope === v ? 'on' : ''}" data-act="moveScope" data-v="${v}" aria-pressed="${mv.scope === v}">${l}</button>`).join('')}</div>` : ''}
+    ${conflictBox(list, pid, mv.d, mv.dur, mv.start, moveExclude(), 'moveTo')}
+    <div class="row between"><button type="button" class="btn" data-act="closeModal">Cancel</button><button type="button" class="btn ${list.length ? 'sun' : 'primary'}" data-act="confirmMove">${list.length ? 'Move anyway' : 'Move here'}</button></div>
+  </div>`;
+}
+function applyMove() {
+  const { kind, h, d, start, dur } = mv; let b = mv.b;
+  const st = fmtMin(start), en = fmtMin((start + dur) % 1440);
+  if (!b) {
+    put('schedule', { id: uid(), person_id: h.person_id, title: h.name, category: guessCat(h), color: '', start: st, end: en, date: d, days: '', start_date: '', skip: '', note: '', habit_id: h.id, remind: '0' });
+  } else if (!b.date && mv.scope === 'one') {
+    put('schedule', { ...b, skip: [...(b.skip || '').split(',').filter(Boolean), d].join(',') });
+    put('schedule', { ...b, id: uid(), date: d, days: '', start_date: '', skip: '', start: st, end: en, remind: b.remind ?? '' });
+  } else {
+    put('schedule', { ...b, start: st, end: en, remind: b.remind === '' && mv.fromAlarm ? '0' : b.remind });
+  }
+  if (mv.fromAlarm) markHandled(mv.fromAlarm);
+  const name = kind === 'habit' ? h.name : b.title;
+  mv = null; closeModal(); render(); toast(`Moved ${name} to ${st}`);
+}
+
+/* ================= reminders & alarms ================= */
+function atTime(d, min) { const dt = parseYmd(d); dt.setMinutes(min); return dt.getTime(); }
+function markHandled(key) {
+  S.handled = S.handled || {};
+  S.handled[key] = Date.now();
+  for (const k in S.handled) if (Date.now() - S.handled[k] > 3 * 864e5) delete S.handled[k];
+  save();
+}
+/** All reminders for the logged-in person between two timestamps. */
+function alarmsBetween(from, to) {
+  const m = me(); if (!m) return [];
+  const L = buildLogs(), out = [];
+  for (let i = -1; i < 3; i++) {
+    const d = addDays(today(), i);
+    for (const h of habitsOf(m.id)) {
+      if (!h.remind || !scheduledOn(h, d) || isDone(h, d, L)) continue;
+      for (const t of h.remind.split(',').filter(Boolean)) {
+        const v = val(h, d, L);
+        out.push({ key: `h|${h.id}|${d}|${t}`, at: atTime(d, toMin(t)), kind: 'habit', title: `${h.icon || ''} ${h.name}`.trim(),
+          body: h.type === 'check' ? `Reminder for ${fmtMin(toMin(t))}. Have you done it?` : `${fmtVal(h, v)} of ${fmtVal(h, target(h))}${h.type === 'count' && h.unit ? ' ' + h.unit : ''} so far today.` });
+      }
+    }
+    for (const b of blocksOn(m.id, d)) {
+      if (b.remind == null || b.remind === '' || isChecked(b, d)) continue;
+      const lead = Number(b.remind) || 0, h = b.habit_id && habitById(b.habit_id);
+      out.push({ key: `b|${b.id}|${d}`, at: atTime(d, toMin(b.start) - lead), kind: 'block', title: `${h ? (h.icon || '') + ' ' : ''}${b.title}`.trim(),
+        body: lead ? `Starts at ${fmtMin(toMin(b.start))}, in ${lead} minutes. Until ${fmtMin(toMin(b.end))}.` : `Starts now, until ${fmtMin(toMin(b.end))}.` });
+    }
+  }
+  return out.filter(a => a.at >= from && a.at < to && !(S.handled || {})[a.key]).sort((a, b) => a.at - b.at);
+}
+const upcomingAlarms = () => alarmsBetween(Date.now() + 1000, Date.now() + 48 * 3600e3).slice(0, 60);
+function alarmTarget(key) {
+  const [k, id, d] = String(key).split('|');
+  if (k === 'h') { const h = habitById(id); return h && { kind: 'habit', h, d }; }
+  if (k === 'b') { const b = S.schedule.find(x => x.id === id && x.deleted !== '1'); return b && { kind: 'block', b, d }; }
+  return null;
+}
+function applyAlarmAction(a) {
+  if (!a || !a.key) return;
+  if (a.action !== 'snooze') markHandled(a.key);
+  const t = alarmTarget(a.key);
+  if (!t || !me()) return;
+  if (a.action === 'done') {
+    if (t.kind === 'habit') setVal(t.h, t.d, Math.max(target(t.h), val(t.h, t.d, buildLogs()))); else setBlockDone(t.b, t.d, true);
+    render(); toast(`Marked ${t.kind === 'habit' ? t.h.name : t.b.title} as done`);
+  } else if (a.action === 'move') {
+    if (location.hash.slice(1) !== 'planner' && location.hash.slice(1) !== 'today') location.hash = 'today';
+    setTimeout(() => openMove(t, a.key), 60);
+  }
+}
+
+/* ---- native bridge (Android/iOS app built with Capacitor) ---- */
+const Native = (() => {
+  try { const C = window.Capacitor; return C && C.isNativePlatform && C.isNativePlatform() && C.registerPlugin ? C.registerPlugin('TendAlarm') : null; } catch { return null; }
+})();
+const isNative = () => !!Native;
+let alarmT = null;
+function queueAlarms() { clearTimeout(alarmT); alarmT = setTimeout(syncAlarms, 900); }
+async function syncAlarms() {
+  if (!Native) return;
+  try { await Native.schedule({ alarms: me() ? upcomingAlarms() : [] }); } catch (e) { console.warn('alarm schedule failed', e); }
+}
+async function pullNativeActions() {
+  if (!Native || !me()) return;
+  try { const r = await Native.takeActions(); for (const a of r.actions || []) applyAlarmAction(a); } catch (e) { console.warn(e); }
+}
+if (Native) { try { Native.addListener('alarmAction', () => pullNativeActions()); } catch { } }
+async function askNotificationsOnce() {
+  if (!Native || !me() || S.askedNotif) return;
+  S.askedNotif = 1; save();
+  try { await Native.requestNotifications(); } catch { }
+}
+async function nativeStatus() { try { return await Native.status(); } catch { return {}; } }
+
+/* ---- web fallback: in-app alarm while Tend is open ---- */
+let ringing = null, vibT = null, audio = null;
+function webAlarmTick() {
+  if (Native || ringing || !me() || $('#modal').innerHTML) return;
+  const now = Date.now();
+  S.snoozes = (S.snoozes || []).filter(x => now - x.at < 6 * 3600e3);
+  const due = S.snoozes.find(x => x.at <= now) || alarmsBetween(now - 15 * 60e3, now + 1000)[0];
+  if (due) showAlarm(due);
+}
+function showAlarm(a) {
+  ringing = a;
+  S.snoozes = (S.snoozes || []).filter(x => x.key !== a.key); save();
+  $('#alarm').innerHTML = `<div class="alarm" role="alertdialog" aria-modal="true" aria-labelledby="alarm-t" aria-describedby="alarm-b">
+    <div class="alarm-in">
+      <div class="alarm-ring" aria-hidden="true"><span></span><span></span>${logo()}</div>
+      <p class="alarm-time">${fmtMin(nowMin())}</p>
+      <h2 id="alarm-t">${esc(a.title)}</h2><p id="alarm-b" class="alarm-body">${esc(a.body)}</p>
+      <div class="alarm-snooze" role="group" aria-label="Snooze"><span>Snooze</span>${[5, 10, 15].map(n => `<button data-act="alarmAct" data-v="snooze" data-m="${n}">${n} min</button>`).join('')}</div>
+      <button class="btn block alarm-move" data-act="alarmAct" data-v="move">${I.clock} Move to another time</button>
+      <div class="row"><button class="btn grow alarm-dismiss" data-act="alarmAct" data-v="dismiss">Dismiss</button><button class="btn sun grow" data-act="alarmAct" data-v="done">${I.tick} Done</button></div>
+    </div></div>`;
+  setTimeout(() => $('#alarm .btn.sun')?.focus(), 50);
+  const buzz = () => { try { if (navigator.userActivation?.hasBeenActive !== false) navigator.vibrate?.([700, 300, 700, 300, 700]); } catch { } beep(); };
+  buzz(); vibT = setInterval(buzz, 3200);
+}
+function beep() {
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    [0, .35, .7].forEach(t => { const o = audio.createOscillator(), g = audio.createGain(); o.frequency.value = 880; o.connect(g); g.connect(audio.destination); g.gain.setValueAtTime(.0001, audio.currentTime + t); g.gain.exponentialRampToValueAtTime(.25, audio.currentTime + t + .02); g.gain.exponentialRampToValueAtTime(.0001, audio.currentTime + t + .25); o.start(audio.currentTime + t); o.stop(audio.currentTime + t + .3); });
+  } catch { }
+}
+function stopAlarm() { clearInterval(vibT); try { navigator.vibrate?.(0); } catch { } $('#alarm').innerHTML = ''; const a = ringing; ringing = null; return a; }
+
+/* ---- actions & forms for this section ---- */
+Object.assign(ACTIONS, {
+  scheduleHabit: el => openMove({ kind: 'habit', h: habitById(el.dataset.id), d: ui.date }),
+  moveBlock: el => openMove({ kind: 'block', b: S.schedule.find(b => b.id === el.dataset.id), d: el.dataset.d }),
+  addToPlanner: el => {
+    const h = habitById(el.dataset.id), d = route() === 'today' ? ui.date : ui.planDate;
+    const dur = h.type === 'duration' ? Math.min(240, target(h)) : 30;
+    const from = d === today() ? Math.ceil((nowMin() + 15) / 15) * 15 : 7 * 60;
+    const s = nextFree(h.person_id, d, dur, Math.min(from, 1439 - dur)) ?? from;
+    const days = h.days || '0123456';
+    blockModal(null, d, s, { title: h.name, category: guessCat(h), habit_id: h.id, end: fmtMin(Math.min(s + dur, 1439)), days, date: days === '0123456' ? '' : '', remind: '0', repeat: days === '0123456' ? 'daily' : days === '12345' ? 'weekdays' : days === '06' ? 'weekends' : 'custom' });
+  },
+  clockSet: el => { const v = +el.dataset.v; if (mv.mode === 'h') { mv.start = v * 60 + (mv.start % 60); mv.mode = 'm'; } else mv.start = Math.floor(mv.start / 60) * 60 + v; mv.start = Math.min(mv.start, 1435); renderMove(); $(`#movebody [data-act=clockSet]`)?.focus(); },
+  clockMode: el => { mv.mode = el.dataset.v; renderMove(); },
+  moveBy: el => { const base = mv.b ? toMin(mv.b.start) : mv.start; mv.start = Math.min(1435, (mv.fromAlarm ? Math.ceil(nowMin() / 5) * 5 : base) + +el.dataset.v); renderMove(); },
+  moveTo: el => { mv.start = +el.dataset.v; renderMove(); },
+  moveScope: el => { mv.scope = el.dataset.v; renderMove(); },
+  confirmMove: () => applyMove(),
+  useSlot: el => {
+    const f = el.closest('form'), s = +el.dataset.v, dur = (toMin(f.end.value) - toMin(f.start.value) + 1440) % 1440 || 60;
+    f.start.value = fmtMin(s); f.end.value = fmtMin((s + dur) % 1440); delete f.dataset.ok;
+    const box = $('.conflict-slot', f); if (box) box.innerHTML = '';
+    $('button.primary', f).textContent = f.dataset.id ? 'Save changes' : 'Add activity';
+  },
+  addRemind: el => {
+    const last = $$('#modal input[name=remind]').pop();
+    const t = last ? fmtMin((toMin(last.value) + 120) % 1440) : '08:00';
+    el.insertAdjacentHTML('beforebegin', remindChip(t));
+    $$('#modal input[name=remind]').pop().focus();
+  },
+  rmRemind: el => el.closest('.tchip').remove(),
+  alarmAct: el => {
+    const a = stopAlarm(); if (!a) return;
+    const act = el.dataset.v;
+    if (act === 'snooze') { S.snoozes = [...(S.snoozes || []), { ...a, at: Date.now() + (+el.dataset.m) * 60e3 }]; markHandled(a.key); toast(`Snoozed for ${el.dataset.m} minutes`); return; }
+    applyAlarmAction({ key: a.key, action: act });
+    if (act === 'dismiss') toast('Reminder dismissed');
+  },
+  testAlarm: async () => {
+    if (Native) { try { await Native.test({ seconds: 10 }); toast('A test alarm will ring in 10 seconds. Lock the phone to try it.'); } catch (e) { toast(e.message || 'Could not set the test alarm'); } }
+    else setTimeout(() => showAlarm({ key: 't|test', title: 'Test reminder', body: 'This is how reminders look while Tend is open.' }), 3000), toast('A test reminder will show in 3 seconds');
+  },
+  allowNotifications: async () => { try { await Native.requestNotifications(); } catch { } render(); },
+  openExactSettings: async () => { try { await Native.openExactAlarmSettings(); } catch { } },
+  openFullScreenSettings: async () => { try { await Native.openFullScreenSettings(); } catch { } },
+});
+const remindChip = t => `<span class="tchip">${I.bell}<input type="time" name="remind" value="${t}" aria-label="Reminder time" required><button type="button" class="icon-btn" data-act="rmRemind" aria-label="Remove this reminder">${I.x}</button></span>`;
 
 /* ================= theme ================= */
 const darkMQ = matchMedia('(prefers-color-scheme: dark)');
@@ -1040,6 +1361,7 @@ document.addEventListener('change', e => {
   if (!f) return;
   if (e.target.name === 'type') f.dataset.type = e.target.value;
   if (e.target.name === 'repeat') f.dataset.rep = e.target.value;
+  if (['start', 'end', 'repeat'].includes(e.target.name) && f.dataset.ok) { delete f.dataset.ok; const c = $('.conflict-slot', f); if (c) c.innerHTML = ''; const b = $('button.primary', f); if (b) b.textContent = f.dataset.id ? 'Save changes' : 'Add activity'; }
 });
 document.addEventListener('submit', async e => {
   const f = e.target, fn = FORMS[f.dataset.form];
@@ -1098,12 +1420,15 @@ window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferr
     api('status').then(r => { if (!r.hasAdmin) { ui.auth = 'createAdmin'; render(); } }).catch(() => {});
   }
   if (S.mode === 'server' && S.token) syncNow();
+  queueAlarms(); pullNativeActions(); askNotificationsOnce();
+  setInterval(webAlarmTick, 15000); setTimeout(webAlarmTick, 2500);
   setInterval(() => { if (document.visibilityState === 'visible') { if (S.mode === 'server' && S.token) syncNow(); else renderSoft(); } }, 60000);
   window.addEventListener('online', () => syncNow());
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;
     if (ui.date === addDays(today(), -1)) ui.date = today();
-    syncNow();
+    ui.nstAt = 0;
+    syncNow(); pullNativeActions(); queueAlarms(); webAlarmTick();
   });
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && location.protocol === 'https:' && !isNative()) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();

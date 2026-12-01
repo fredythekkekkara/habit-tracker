@@ -50,9 +50,33 @@ ok(call({ action: 'pull', token: k2.token }));
 fail(call({ action: 'savePerson', token: T, person: { id: a.person.id, role: 'member' } }), /at least one admin/);
 ok(call({ action: 'deletePerson', token: T, id: kid.id }));
 fail(call({ action: 'login', name: 'Sam', pin: '7777' }), /Wrong/);
+// v2 columns: reminders and habit links survive a round trip
+ok(call({ action: 'sync', token: T, ops: [
+  { table: 'Habits', row: { id: 'h1', person_id: a.person.id, name: 'Water', type: 'count', target: '8', remind: '08:00,14:00', updated_at: new Date(Date.now() + 5).toISOString() } },
+  { table: 'Schedule', row: { id: 's1', person_id: a.person.id, title: 'Gym', start: '18:00', end: '19:00', days: '12345', habit_id: 'h1', remind: '10', updated_at: now } },
+] }));
+const p2 = ok(call({ action: 'pull', token: T }));
+assert.strictEqual(p2.version, 2);
+assert.strictEqual(p2.habits.find(h => h.id === 'h1').remind, '08:00,14:00');
+assert.deepStrictEqual([p2.schedule[0].habit_id, p2.schedule[0].remind], ['h1', '10']);
 // rate limit
 for (let i = 0; i < 5; i++) call({ action: 'login', name: 'Mom', pin: '0000' });
 fail(call({ action: 'login', name: 'Mom', pin: '1234' }), /Too many/);
 
 assert.deepStrictEqual(Object.keys(sheets).sort(), ['Checks', 'Habits', 'Logs', 'Persons', 'Schedule']);
 console.log('backend tests passed');
+
+// upgrading an old Sheet: v1 header gains the new columns at the end, existing rows stay aligned
+{
+  const { call: call2, sheets: sh2 } = makeContext();
+  ok(call2({ action: 'setup', name: 'A', pin: '1234' }));
+  const tk = ok(call2({ action: 'login', name: 'A', pin: '1234' })).token;
+  const v1 = ['id', 'person_id', 'name', 'icon', 'type', 'target', 'unit', 'days', 'color', 'sort', 'created_at', 'updated_at', 'deleted'];
+  const pid = ok(call2({ action: 'pull', token: tk })).me.id;
+  const rows = sh2.Habits.rows; rows.length = 0; // replace the tab with a v1-format one
+  rows.push(v1, ['old', pid, 'Stretch', '', 'check', '1', '', '0123456', '', '0', '2026-01-01', '2026-01-01', '']);
+  const got = ok(call2({ action: 'pull', token: tk })).habits;
+  assert.strictEqual(got.length, 1); assert.strictEqual(got[0].name, 'Stretch'); assert.strictEqual(got[0].remind, '');
+  assert.strictEqual(sh2.Habits.rows[0].at(-1), 'remind');
+  console.log('upgrade test passed');
+}
