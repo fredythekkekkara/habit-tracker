@@ -22,6 +22,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
       - name: Install and sync web app into the Android project
         run: |
           npm ci
@@ -47,7 +48,7 @@ jobs:
           TEND_KEY_ALIAS: tend
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon --stacktrace
+          ./gradlew assembleRelease --stacktrace || (echo 'Retrying once (dependency servers can rate-limit)'; sleep 30; ./gradlew assembleRelease --stacktrace)
           cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/tend.apk"
       - uses: actions/upload-artifact@v4
         with:
