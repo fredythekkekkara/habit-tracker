@@ -3,22 +3,30 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Habit Tracker</title>
-  <meta name="description" content="Track habits, plan your day and see your progress, for the whole family.">
-  <meta name="theme-color" content="#4f46e5">
+  <title>Tend</title>
+  <meta name="description" content="Tend: daily habits and day plans for the whole family.">
+  <meta name="theme-color" content="#EEF3EE">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="apple-mobile-web-app-title" content="Habits">
+  <meta name="apple-mobile-web-app-title" content="Tend">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="preload" href="fonts/bricolage-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/atkinson-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="styles.css">
+  <script>/* apply saved theme before first paint */
+    try { var t = (JSON.parse(localStorage.getItem('habit-tracker.v1') || '{}').theme) || {}, r = document.documentElement;
+      r.dataset.scheme = t.mode === 'dark' || (t.mode !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+      r.dataset.accent = t.accent || 'pine'; } catch (e) {}
+  </script>
   <script src="app.js" defer></script>
 </head>
 <body>
-  <div id="app"><noscript>Please enable JavaScript to use Habit Tracker.</noscript></div>
+  <div id="app"><noscript>Turn on JavaScript to use Tend.</noscript></div>
   <div id="modal"></div>
   <div id="toast" role="status" aria-live="polite"></div>
+  <div id="tip" aria-hidden="true"></div>
 </body>
 </html>

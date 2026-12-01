@@ -1,10 +1,18 @@
-# Habit Tracker
+# Tend
 
-A habit tracker and day planner for the whole family. It runs on Android, iPhone, tablets, PCs and TV browsers, and uses a **Google Sheet as its database**, so you don't need a server.
+**Tend** is a habit tracker and day planner for the whole family. It runs on Android, iPhone, tablets, PCs and TV browsers, and uses a **Google Sheet as its database**, so you don't need a server.
 
 ```
 Phone / PC / TV  ──►  web app (free hosting: GitHub Pages)  ──►  Google Apps Script  ──►  Google Sheet
 ```
+
+## Design
+The brand, colours, fonts, motion and component rules are documented in [DESIGN.md](DESIGN.md). In short:
+- the day dial is the signature element
+- pine and marigold, with Dusk and Lagoon as alternative themes and light/dark mode
+- Bricolage Grotesque and Atkinson Hyperlegible Next, bundled with the app so they work offline
+- colour-blind-safe chart colours, checked with a validator
+- the motion respects your device's reduce-motion setting
 
 ## Features
 - **Accounts:** one or more admins plus members. Each person logs in with a name and PIN.
@@ -36,7 +44,7 @@ Phone / PC / TV  ──►  web app (free hosting: GitHub Pages)  ──►  Goo
 ## Setup (about 10 minutes, one time)
 
 ### 1. Create the Google Sheet and backend
-1. Go to <https://sheets.new> and name the sheet, e.g. **Habit Tracker DB**.
+1. Go to <https://sheets.new> and name the sheet, e.g. **Tend DB**.
 2. In the sheet, open **Extensions → Apps Script**.
 3. Delete the sample code, paste in everything from [`apps-script/Code.gs`](apps-script/Code.gs), and click **Save**.
 4. Optional: choose `initSheets` in the function dropdown and click **Run**. This creates the tabs now and asks for permission. Otherwise they're created on first use.
