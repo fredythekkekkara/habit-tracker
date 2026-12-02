@@ -447,3 +447,36 @@ details.table-view summary { cursor: pointer; font-size: var(--fs-sm); font-weig
 .alarm-snooze button:hover { background: color-mix(in oklab, var(--hero-ink) 10%, transparent); }
 .alarm .alarm-move, .alarm .alarm-dismiss { background: color-mix(in oklab, var(--hero-ink) 12%, transparent); border-color: transparent; color: var(--hero-ink); }
 .alarm :focus-visible { outline-color: var(--sun); }
+
+/* ---------- date bar & calendar ---------- */
+.datebar { display: flex; align-items: center; justify-content: center; gap: var(--sp-2); flex-wrap: wrap; }
+.datebar .datenav { justify-self: auto; }
+.datelabel strong { display: inline-flex; align-items: center; gap: 6px; }
+.datelabel strong svg { width: 15px; height: 15px; color: var(--brand); }
+.datelabel:hover strong { color: var(--brand); }
+.today-chip { min-height: 40px; font-size: var(--fs-sm); animation: sheetin var(--d-med) var(--ease-spring); }
+.cal { display: grid; gap: var(--sp-3); }
+.cal-h { display: flex; align-items: center; justify-content: space-between; }
+.cal-h strong { font: 700 var(--fs-lg) var(--font-display); }
+.cal-w, .cal-g { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.cal-w span { text-align: center; font-size: var(--fs-xs); font-weight: 700; color: var(--ink-2); }
+.cal-d { position: relative; aspect-ratio: 1; max-height: 54px; border: 0; border-radius: var(--r-md); background: transparent; font: 700 var(--fs-md) var(--font-body); color: var(--ink); cursor: pointer; font-variant-numeric: tabular-nums; transition: background var(--d-fast), transform var(--d-fast) var(--ease-out); }
+.cal-d:hover { background: var(--surface-2); } .cal-d:active { transform: scale(.92); }
+.cal-d.out { color: color-mix(in oklab, var(--ink-2) 55%, transparent); }
+.cal-d.part { background: color-mix(in oklab, var(--brand) 12%, transparent); }
+.cal-d.full { background: color-mix(in oklab, var(--brand) 28%, transparent); }
+.cal-d.today { box-shadow: inset 0 0 0 2px var(--sun); }
+.cal-d.sel { background: var(--brand); color: var(--brand-ink); }
+.cal-d i { position: absolute; left: 50%; bottom: 6px; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--sun); }
+.cal-key { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); font-size: var(--fs-xs); color: var(--ink-2); }
+.cal-key span { display: inline-flex; align-items: center; gap: 6px; } .cal-key i { width: 12px; height: 12px; border-radius: 4px; }
+.k-full { background: color-mix(in oklab, var(--brand) 28%, transparent); } .k-part { background: color-mix(in oklab, var(--brand) 12%, transparent); }
+.cal-key i.k-plan { width: 6px; height: 6px; border-radius: 50%; background: var(--sun); }
+.chip.on { background: var(--brand); border-color: transparent; color: var(--brand-ink); }
+.move-day { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.move-day > .muted { font-weight: 700; font-size: var(--fs-sm); margin-right: var(--sp-1); }
+.datechip { position: relative; cursor: pointer; font-size: var(--fs-md); color: var(--ink); }
+.datechip svg { width: 15px; height: 15px; }
+.datechip input { position: absolute; inset: 0; opacity: 0; width: 100% !important; min-height: 0 !important; cursor: pointer; }
+.datechip:focus-within { outline: 3px solid var(--brand); outline-offset: 2px; }
+form[data-rep=once] .l-rep, form:not([data-rep=once]) .l-once { display: none; }

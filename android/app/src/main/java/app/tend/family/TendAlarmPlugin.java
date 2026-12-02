@@ -134,7 +134,7 @@ public class TendAlarmPlugin extends Plugin {
         try {
             JSONObject a = new JSONObject()
                     .put("key", "t|test|" + at).put("at", at)
-                    .put("title", "Test alarm").put("body", "This is how Tend reminders ring. Choose an option to stop it.");
+                    .put("title", "Test alarm").put("body", "This is how Tend reminders vibrate. Choose an option to stop it.");
             AlarmStore.addSnooze(getContext(), a, at);
             AlarmStore.scheduleAll(getContext());
             call.resolve();

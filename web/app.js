@@ -394,10 +394,12 @@ function dial(pid, d, opts = {}) {
   return dialSvg(segs, { now: d === today() ? nowMin() : null, aria: `Day plan for ${niceDate(d)}: ${sum}. ${opts.aria || ''}`, ...opts });
 }
 function dateNav(d, act) {
-  return `<div class="datenav">
+  const field = act === 'shiftPlan' ? 'plan' : 'day';
+  return `<div class="datebar"><div class="datenav">
     <button class="icon-btn" data-act="${act}" data-v="-1" aria-label="Previous day">${I.left}</button>
-    <button class="datelabel" data-act="${act}" data-v="0" aria-label="Go to today"><strong>${niceDate(d)}</strong><small>${parseYmd(d).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}</small></button>
-    <button class="icon-btn" data-act="${act}" data-v="1" aria-label="Next day">${I.right}</button></div>`;
+    <button class="datelabel" data-act="openCal" data-v="${field}" aria-label="${niceDate(d)}. Choose a date" data-tip="Choose a date"><strong>${I.cal}${niceDate(d)}</strong><small>${parseYmd(d).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}</small></button>
+    <button class="icon-btn" data-act="${act}" data-v="1" aria-label="Next day">${I.right}</button></div>
+    ${d !== today() ? `<button class="chip today-chip" data-act="${act}" data-v="0">Back to today</button>` : ''}</div>`;
 }
 function dayBar(pid, d) {
   const segs = segmentsOn(pid, d);
@@ -750,7 +752,7 @@ function remindersPanel() {
     const st = ui.nst || {}, row = (label, ok, act, btn) => `<div class="perm"><span>${label}</span>${ok ? `<b class="okay">${I.tick} Allowed</b>` : `<button class="btn sm" data-act="${act}">${btn}</button>`}</div>`;
     const next = upcomingAlarms()[0];
     return `<section class="panel"><h2>Reminders and alarms</h2>
-      <p class="muted">Reminders ring and vibrate until you choose Snooze, Move, Done or Dismiss, even when the phone is locked.</p>
+      <p class="muted">Reminders vibrate (no sound) until you choose Snooze, Move, Done or Dismiss, even when the phone is locked.</p>
       <div class="perms">${row('Notifications', st.notifications, 'allowNotifications', 'Allow')}
         ${st.exactAlarms === undefined ? '' : row('Exact alarm times', st.exactAlarms, 'openExactSettings', 'Open settings')}
         ${st.fullScreen === undefined ? '' : row('Full-screen alarm when locked', st.fullScreen, 'openFullScreenSettings', 'Open settings')}</div>
@@ -759,7 +761,7 @@ function remindersPanel() {
   }
   const apk = apkUrl();
   return `<section class="panel"><h2>Reminders and alarms</h2>
-    <p class="muted">In the browser, reminders ring while Tend is open${'vibrate' in navigator ? ' and vibrate on Android' : ''}. For alarms that ring and vibrate until you respond, even when the phone is locked, install the Android app.</p>
+    <p class="muted">In the browser, reminders ring while Tend is open${'vibrate' in navigator ? ' and vibrate on Android' : ''}. For alarms that vibrate until you respond, even when the phone is locked, install the Android app.</p>
     <div class="row wrap"><button class="btn" data-act="testAlarm">${I.bell} Test a reminder</button>${apk ? `<a class="btn primary" href="${apk}">Download the Android app</a>` : ''}</div></section>`;
 }
 
@@ -798,7 +800,7 @@ function habitModal(h, tpl) {
       <label class="grow f-unit">Unit<input name="unit" maxlength="20" value="${esc(h.type === 'duration' ? '' : h.unit)}" placeholder="glasses, pages, steps"></label><span class="f-min muted">minutes</span></div>
     <fieldset><legend>Repeat on</legend>${dayPick(h.days || '0123456')}</fieldset>
     <fieldset><legend>Reminders</legend><div class="times">${(h.remind || '').split(',').filter(Boolean).map(remindChip).join('')}<button type="button" class="chip" data-act="addRemind">${I.plus} Add a time</button></div>
-      <p class="muted small">${isNative() ? 'Your phone rings and vibrates at these times until you respond.' : 'Reminders ring while Tend is open. Install the phone app for alarms that ring even when the phone is locked.'}</p></fieldset>
+      <p class="muted small">${isNative() ? 'Your phone vibrates at these times until you respond. No sound.' : 'Reminders ring while Tend is open. Install the phone app for alarms that ring even when the phone is locked.'}</p></fieldset>
     <fieldset><legend>Color</legend>${colorPick('color', h.color)}</fieldset>
     ${isNew ? '' : `<button type="button" class="btn block" data-act="addToPlanner" data-id="${h.id}">${I.calPlus} Add to the planner</button>`}
     <p class="err" role="alert" hidden></p>
@@ -819,8 +821,9 @@ function blockModal(b, d, startMin, preset) {
     <fieldset><legend>Category</legend><div class="cats">${Object.entries(CATS).map(([k, [l]]) => `<label class="cat" style="--c:${catVar(k)}"><input type="radio" name="category" value="${k}" ${ck === k ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div></fieldset>
     <div class="row"><label class="grow">Starts<input name="start" type="time" required value="${esc(b.start)}"></label><label class="grow">Ends<input name="end" type="time" required value="${esc(b.end)}"></label></div>
     <p class="muted small">An end time earlier than the start, like sleep from 22:30 to 06:30, runs into the next morning.</p>
-    <label>Repeat<select name="repeat">${[['once', `Only ${niceDate(d).toLowerCase() === 'today' ? 'today' : niceDate(d)}`], ['daily', 'Every day'], ['weekdays', 'Weekdays (Mon–Fri)'], ['weekends', 'Weekends'], ['custom', 'Choose days']].map(([v, l]) => `<option value="${v}" ${rep === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    <label>Repeat<select name="repeat">${[['once', 'One time'], ['daily', 'Every day'], ['weekdays', 'Weekdays (Mon–Fri)'], ['weekends', 'Weekends'], ['custom', 'Choose days']].map(([v, l]) => `<option value="${v}" ${rep === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     <fieldset class="f-days"><legend>Days</legend>${dayPick(b.days || String(parseYmd(d).getDay()))}</fieldset>
+    <label class="f-date"><span class="l-once">Date</span><span class="l-rep">Starting from</span><input name="date" type="date" required value="${esc((b.date ? b.date : b.start_date) || d)}"></label>
     <div class="row wrap"><label class="grow">Remind me<select name="remind">${REMIND_OPTS.map(([v, l]) => `<option value="${v}" ${String(b.remind ?? '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       ${hs.length ? `<label class="grow">Counts toward habit<select name="habit_id"><option value="">No habit</option>${hs.map(h => `<option value="${h.id}" ${b.habit_id === h.id ? 'selected' : ''}>${esc(h.icon || '')} ${esc(h.name)}</option>`).join('')}</select></label>` : ''}</div>
     <label>Note<input name="note" maxlength="200" value="${esc(b.note || '')}" placeholder="Optional"></label>
@@ -1018,10 +1021,11 @@ const FORMS = {
     if (v.start === v.end) throw new Error('Start and end are the same time. Change one of them.');
     const days = { once: '', daily: '0123456', weekdays: '12345', weekends: '06', custom: fd.getAll('days').join('') }[v.repeat];
     if (v.repeat === 'custom' && !days) throw new Error('Choose at least one day.');
+    const day = v.date || d;
     const pid = cur ? cur.person_id : viewP().id, s0 = toMin(v.start); let e0 = toMin(v.end); if (e0 <= s0) e0 += 1440;
-    const clash = conflictsFor(pid, d, s0, e0, cur ? [cur.id] : []);
+    const clash = conflictsFor(pid, day, s0, e0, cur ? [cur.id] : []);
     if (clash.length && f.dataset.ok !== '1') {
-      $('.conflict-slot', f).innerHTML = conflictBox(clash, pid, d, e0 - s0, s0, cur ? [cur.id] : [], 'useSlot');
+      $('.conflict-slot', f).innerHTML = conflictBox(clash, pid, day, e0 - s0, s0, cur ? [cur.id] : [], 'useSlot');
       f.dataset.ok = '1'; $('button.primary', f).textContent = 'Save anyway';
       $('.conflict-slot', f).scrollIntoView({ block: 'nearest', behavior: reduced() ? 'auto' : 'smooth' });
       return;
@@ -1029,11 +1033,12 @@ const FORMS = {
     const row = put('schedule', {
       ...(cur || { id: uid(), person_id: viewP().id }),
       title: v.title.trim(), category: v.category || 'other', color: '', start: v.start, end: v.end, note: v.note.trim(), remind: v.remind ?? '', habit_id: v.habit_id || '',
-      date: v.repeat === 'once' ? (cur?.date || d) : '', days,
-      start_date: v.repeat === 'once' ? '' : (cur && !cur.date && cur.start_date ? (cur.start_date < d ? cur.start_date : d) : d),
+      date: v.repeat === 'once' ? day : '', days,
+      start_date: v.repeat === 'once' ? '' : day,
     });
     if (cur && !!v.done !== isChecked(row, d)) setBlockDone(row, d, !!v.done);
-    closeModal(); render(); toast(cur ? 'Changes saved' : `Added ${row.title} at ${fmtMin(toMin(row.start))}`);
+    if (!cur && v.repeat === 'once' && day !== ui.planDate) ui.planDate = day;
+    closeModal(); render(); toast(cur ? 'Changes saved' : `Added ${row.title}, ${niceDate(day).toLowerCase() === 'today' ? 'today' : niceDate(day)} at ${fmtMin(toMin(row.start))}`);
   },
   person: async (f, v) => {
     const id = f.dataset.id;
@@ -1113,7 +1118,7 @@ function openMove(t, fromAlarm) {
   } else dur = blockDur(b);
   const base = b ? toMin(b.start) : (d === today() ? Math.ceil((nowMin() + 15) / 15) * 15 : 9 * 60);
   start = fromAlarm || !b ? Math.min(1440 - 5, d === today() ? Math.max(base, Math.ceil((nowMin() + 15) / 5) * 5) : base) : base;
-  mv = { kind: t.kind, h: t.h, b, d, start: Math.min(start, 1435), dur, scope: 'one', mode: 'h', fromAlarm: fromAlarm || '' };
+  mv = { kind: t.kind, h: t.h, b, d, to: d, start: Math.min(start, 1435), dur, scope: 'one', mode: 'h', fromAlarm: fromAlarm || '' };
   const name = t.kind === 'habit' ? t.h.name : b.title;
   modal(`Move ${name}`, `<div id="movebody"></div>`);
   renderMove();
@@ -1122,33 +1127,41 @@ function moveExclude() { return mv.b ? [mv.b.id] : []; }
 function renderMove() {
   const el = $('#movebody'); if (!el || !mv) return;
   const pid = mv.kind === 'habit' ? mv.h.person_id : mv.b.person_id;
-  const list = conflictsFor(pid, mv.d, mv.start, mv.start + mv.dur, moveExclude());
   const recurring = mv.b && !mv.b.date;
+  if (recurring && mv.scope === 'all') mv.to = mv.d;
+  const list = conflictsFor(pid, mv.to, mv.start, mv.start + mv.dur, moveExclude());
+  const dayName = x => niceDate(x).toLowerCase() === 'today' ? 'today' : niceDate(x).toLowerCase() === 'tomorrow' ? 'tomorrow' : niceDate(x);
+  const dayRow = recurring && mv.scope === 'all' ? '' : `<div class="move-day"><span class="muted">Day</span>
+      ${[[mv.d, mv.d === today() ? 'Today' : 'Same day'], [addDays(mv.d, 1), mv.d === today() ? 'Tomorrow' : 'Next day']].map(([x, l]) => `<button type="button" class="chip ${mv.to === x ? 'on' : ''}" data-act="moveDay" data-v="${x}" aria-pressed="${mv.to === x}">${l}</button>`).join('')}
+      <label class="chip datechip ${mv.to !== mv.d && mv.to !== addDays(mv.d, 1) ? 'on' : ''}">${I.cal}<span>${mv.to !== mv.d && mv.to !== addDays(mv.d, 1) ? niceDate(mv.to) : 'Other date'}</span><input type="date" id="mvdate" value="${mv.to}" min="${today()}" aria-label="Choose another date"></label></div>`;
   const cur = mv.b ? `Now ${blockTime(mv.b)} on ${niceDate(mv.d).toLowerCase() === 'today' ? 'today' : niceDate(mv.d)}.` : `Not planned yet on ${niceDate(mv.d).toLowerCase() === 'today' ? 'today' : niceDate(mv.d)}. Pick a time and Tend adds it to the planner with a reminder.`;
   el.innerHTML = `<div class="move">
     <p class="muted">${cur}</p>
     <div class="quick">${[[15, '+15 min'], [30, '+30 min'], [60, '+1 hour'], [120, '+2 hours']].map(([n, l]) => `<button type="button" class="chip" data-act="moveBy" data-v="${n}">${l}</button>`).join('')}</div>
     ${clockPicker(mv.start, mv.mode)}
-    <p class="move-to">New time <strong>${fmtMin(mv.start)}–${fmtMin((mv.start + mv.dur) % 1440)}</strong> <span class="muted">(${fmtHrs(mv.dur)})</span></p>
+    ${dayRow}
+    <p class="move-to">New time <strong>${mv.to !== mv.d ? esc(dayName(mv.to)) + ', ' : ''}${fmtMin(mv.start)}–${fmtMin((mv.start + mv.dur) % 1440)}</strong> <span class="muted">(${fmtHrs(mv.dur)})</span></p>
     ${recurring ? `<div class="seg-ctl" role="group" aria-label="Which days">${[['one', `Only ${niceDate(mv.d).toLowerCase() === 'today' ? 'today' : niceDate(mv.d)}`], ['all', 'Every day it repeats']].map(([v, l]) => `<button type="button" class="${mv.scope === v ? 'on' : ''}" data-act="moveScope" data-v="${v}" aria-pressed="${mv.scope === v}">${l}</button>`).join('')}</div>` : ''}
-    ${conflictBox(list, pid, mv.d, mv.dur, mv.start, moveExclude(), 'moveTo')}
+    ${conflictBox(list, pid, mv.to, mv.dur, mv.start, moveExclude(), 'moveTo')}
     <div class="row between"><button type="button" class="btn" data-act="closeModal">Cancel</button><button type="button" class="btn ${list.length ? 'sun' : 'primary'}" data-act="confirmMove">${list.length ? 'Move anyway' : 'Move here'}</button></div>
   </div>`;
 }
 function applyMove() {
-  const { kind, h, d, start, dur } = mv; let b = mv.b;
+  const { kind, h, d, to, start, dur } = mv; let b = mv.b;
   const st = fmtMin(start), en = fmtMin((start + dur) % 1440);
   if (!b) {
-    put('schedule', { id: uid(), person_id: h.person_id, title: h.name, category: guessCat(h), color: '', start: st, end: en, date: d, days: '', start_date: '', skip: '', note: '', habit_id: h.id, remind: '0' });
+    put('schedule', { id: uid(), person_id: h.person_id, title: h.name, category: guessCat(h), color: '', start: st, end: en, date: to, days: '', start_date: '', skip: '', note: '', habit_id: h.id, remind: '0' });
   } else if (!b.date && mv.scope === 'one') {
     put('schedule', { ...b, skip: [...(b.skip || '').split(',').filter(Boolean), d].join(',') });
-    put('schedule', { ...b, id: uid(), date: d, days: '', start_date: '', skip: '', start: st, end: en, remind: b.remind ?? '' });
+    put('schedule', { ...b, id: uid(), date: to, days: '', start_date: '', skip: '', start: st, end: en, remind: b.remind ?? '' });
+  } else if (b.date) {
+    put('schedule', { ...b, date: to, start: st, end: en, remind: b.remind === '' && mv.fromAlarm ? '0' : b.remind });
   } else {
     put('schedule', { ...b, start: st, end: en, remind: b.remind === '' && mv.fromAlarm ? '0' : b.remind });
   }
   if (mv.fromAlarm) markHandled(mv.fromAlarm);
   const name = kind === 'habit' ? h.name : b.title;
-  mv = null; closeModal(); render(); toast(`Moved ${name} to ${st}`);
+  mv = null; closeModal(); render(); toast(`Moved ${name} to ${to !== d ? niceDate(to) + ', ' : ''}${st}`);
 }
 
 /* ================= reminders & alarms ================= */
@@ -1227,7 +1240,7 @@ async function askNotificationsOnce() {
 async function nativeStatus() { try { return await Native.status(); } catch { return {}; } }
 
 /* ---- web fallback: in-app alarm while Tend is open ---- */
-let ringing = null, vibT = null, audio = null;
+let ringing = null, vibT = null;
 function webAlarmTick() {
   if (Native || ringing || !me() || $('#modal').innerHTML) return;
   const now = Date.now();
@@ -1248,14 +1261,8 @@ function showAlarm(a) {
       <div class="row"><button class="btn grow alarm-dismiss" data-act="alarmAct" data-v="dismiss">Dismiss</button><button class="btn sun grow" data-act="alarmAct" data-v="done">${I.tick} Done</button></div>
     </div></div>`;
   setTimeout(() => $('#alarm .btn.sun')?.focus(), 50);
-  const buzz = () => { try { if (navigator.userActivation?.hasBeenActive !== false) navigator.vibrate?.([700, 300, 700, 300, 700]); } catch { } beep(); };
+  const buzz = () => { try { if (navigator.userActivation?.hasBeenActive !== false) navigator.vibrate?.([700, 300, 700, 300, 700]); } catch { } };
   buzz(); vibT = setInterval(buzz, 3200);
-}
-function beep() {
-  try {
-    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
-    [0, .35, .7].forEach(t => { const o = audio.createOscillator(), g = audio.createGain(); o.frequency.value = 880; o.connect(g); g.connect(audio.destination); g.gain.setValueAtTime(.0001, audio.currentTime + t); g.gain.exponentialRampToValueAtTime(.25, audio.currentTime + t + .02); g.gain.exponentialRampToValueAtTime(.0001, audio.currentTime + t + .25); o.start(audio.currentTime + t); o.stop(audio.currentTime + t + .3); });
-  } catch { }
 }
 function stopAlarm() { clearInterval(vibT); try { navigator.vibrate?.(0); } catch { } $('#alarm').innerHTML = ''; const a = ringing; ringing = null; return a; }
 
@@ -1306,6 +1313,69 @@ Object.assign(ACTIONS, {
   openFullScreenSettings: async () => { try { await Native.openFullScreenSettings(); } catch { } },
 });
 const remindChip = t => `<span class="tchip">${I.bell}<input type="time" name="remind" value="${t}" aria-label="Reminder time" required><button type="button" class="icon-btn" data-act="rmRemind" aria-label="Remove this reminder">${I.x}</button></span>`;
+
+
+/* ================= calendar date picker ================= */
+let cal = null; // { field: 'day' | 'plan', sel, month: 'YYYY-MM-01' }
+function openCal(field) {
+  const sel = field === 'plan' ? ui.planDate : ui.date;
+  cal = { field, sel, month: sel.slice(0, 8) + '01' };
+  modal('Go to a date', '<div id="calbody"></div>');
+  renderCal();
+  setTimeout(() => $(`#calbody .cal-d[data-v="${sel}"]`)?.focus(), 60);
+}
+function monthAdd(m, n) { const d = parseYmd(m); d.setDate(1); d.setMonth(d.getMonth() + n); return ymd(d); }
+function renderCal() {
+  const el = $('#calbody'); if (!el || !cal) return;
+  const p = viewP(), L = buildLogs(), t = today();
+  const m = parseYmd(cal.month), start = addDays(cal.month, -m.getDay());
+  const planned = new Set(live(S.schedule).filter(b => b.person_id === p.id && b.date).map(b => b.date));
+  const nextMon = (() => { let x = addDays(t, 1); while (parseYmd(x).getDay() !== 1) x = addDays(x, 1); return x; })();
+  const quick = [[t, 'Today'], [addDays(t, 1), 'Tomorrow'], [nextMon, 'Next Monday'], [addDays(t, 7), 'In a week'], [monthAdd(t, 1).slice(0, 8) + t.slice(8), 'In a month']];
+  const cells = Array.from({ length: 42 }, (_, i) => {
+    const d = addDays(start, i), out = d.slice(0, 7) !== cal.month.slice(0, 7);
+    let state = '';
+    if (d <= t) { const sc = dayScore(p.id, d, L); if (sc.total) state = sc.done === sc.total ? 'full' : sc.done ? 'part' : ''; }
+    const label = parseYmd(d).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }) + (planned.has(d) ? ', has planned activities' : '') + (state === 'full' ? ', all habits done' : '');
+    return `<button type="button" class="cal-d ${out ? 'out' : ''} ${d === t ? 'today' : ''} ${d === cal.sel ? 'sel' : ''} ${state}" data-act="calPick" data-v="${d}" aria-label="${label}" aria-pressed="${d === cal.sel}" tabindex="${d === cal.sel ? 0 : -1}">${parseYmd(d).getDate()}${planned.has(d) ? '<i></i>' : ''}</button>`;
+  }).join('');
+  el.innerHTML = `<div class="cal">
+    <div class="quick">${quick.map(([d, l]) => `<button type="button" class="chip ${d === cal.sel ? 'on' : ''}" data-act="calPick" data-v="${d}">${l}</button>`).join('')}</div>
+    <div class="cal-h"><button type="button" class="icon-btn" data-act="calMonth" data-v="-1" aria-label="Previous month">${I.left}</button>
+      <strong>${m.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</strong>
+      <button type="button" class="icon-btn" data-act="calMonth" data-v="1" aria-label="Next month">${I.right}</button></div>
+    <div class="cal-w" aria-hidden="true">${DAYS1.map(x => `<span>${x}</span>`).join('')}</div>
+    <div class="cal-g" role="group" aria-label="Days">${cells}</div>
+    <div class="cal-key" aria-hidden="true"><span><i class="k-full"></i>All habits done</span><span><i class="k-part"></i>Some done</span><span><i class="k-plan"></i>Planned activities</span></div>
+  </div>`;
+}
+function calGo(d) {
+  if (cal.field === 'plan') ui.planDate = d; else ui.date = d;
+  cal = null; closeModal(); withVT(render);
+}
+Object.assign(ACTIONS, {
+  openCal: el => openCal(el.dataset.v),
+  calPick: el => calGo(el.dataset.v),
+  calMonth: el => { cal.month = monthAdd(cal.month, +el.dataset.v); renderCal(); $(`#calbody [data-act=calMonth][data-v="${el.dataset.v}"]`)?.focus(); },
+  moveDay: el => { mv.to = el.dataset.v; renderMove(); },
+});
+// arrow keys move through the calendar (phone keyboards, PCs and TV remotes)
+document.addEventListener('keydown', e => {
+  if (!cal || !e.target.matches?.('.cal-d')) return;
+  const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
+  if (!step) return;
+  e.preventDefault();
+  const d = addDays(e.target.dataset.v, step);
+  if (d.slice(0, 7) !== cal.month.slice(0, 7)) { cal.month = d.slice(0, 8) + '01'; renderCal(); }
+  $(`#calbody .cal-d[data-v="${d}"]`)?.focus();
+});
+document.addEventListener('click', e => {
+  const input = e.target.closest?.('.datechip')?.querySelector('input');
+  if (input && e.target !== input) { try { input.showPicker(); } catch { input.focus(); } }
+});
+document.addEventListener('change', e => {
+  if (e.target.id === 'mvdate' && mv && e.target.value) { mv.to = e.target.value; renderMove(); }
+});
 
 /* ================= theme ================= */
 const darkMQ = matchMedia('(prefers-color-scheme: dark)');
@@ -1361,7 +1431,7 @@ document.addEventListener('change', e => {
   if (!f) return;
   if (e.target.name === 'type') f.dataset.type = e.target.value;
   if (e.target.name === 'repeat') f.dataset.rep = e.target.value;
-  if (['start', 'end', 'repeat'].includes(e.target.name) && f.dataset.ok) { delete f.dataset.ok; const c = $('.conflict-slot', f); if (c) c.innerHTML = ''; const b = $('button.primary', f); if (b) b.textContent = f.dataset.id ? 'Save changes' : 'Add activity'; }
+  if (['start', 'end', 'repeat', 'date'].includes(e.target.name) && f.dataset.ok) { delete f.dataset.ok; const c = $('.conflict-slot', f); if (c) c.innerHTML = ''; const b = $('button.primary', f); if (b) b.textContent = f.dataset.id ? 'Save changes' : 'Add activity'; }
 });
 document.addEventListener('submit', async e => {
   const f = e.target, fn = FORMS[f.dataset.form];

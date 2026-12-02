@@ -6,10 +6,6 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
-import android.media.AudioAttributes;
-import android.media.AudioManager;
-import android.media.RingtoneManager;
-import android.net.Uri;
 import android.os.Build;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
@@ -17,26 +13,23 @@ import org.json.JSONObject;
 
 /** Rings an alarm (insistent full-screen notification) and handles the user's response. */
 public final class Alarms {
-    static final String CHANNEL = "tend_alarms_v1";
+    static final String CHANNEL = "tend_alarms_v2"; // v2: vibration only, no sound
+    private static final String OLD_CHANNEL = "tend_alarms_v1";
     static final long[] PATTERN = {0, 800, 400, 800, 400, 800, 1200};
     private Alarms() {}
-
-    static Uri sound() {
-        Uri u = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
-        return u != null ? u : RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
-    }
 
     static void ensureChannel(Context c) {
         if (Build.VERSION.SDK_INT < 26) return;
         NotificationManager nm = c.getSystemService(NotificationManager.class);
-        if (nm == null || nm.getNotificationChannel(CHANNEL) != null) return;
-        NotificationChannel ch = new NotificationChannel(CHANNEL, "Reminders and alarms", NotificationManager.IMPORTANCE_HIGH);
-        ch.setDescription("Habit and planner reminders that ring until you respond");
+        if (nm == null) return;
+        // Channel settings can't change once created, so the old channel (which had sound) is replaced.
+        if (nm.getNotificationChannel(OLD_CHANNEL) != null) nm.deleteNotificationChannel(OLD_CHANNEL);
+        if (nm.getNotificationChannel(CHANNEL) != null) return;
+        NotificationChannel ch = new NotificationChannel(CHANNEL, "Reminders (vibrate)", NotificationManager.IMPORTANCE_HIGH);
+        ch.setDescription("Habit and planner reminders that vibrate until you respond");
         ch.enableVibration(true);
         ch.setVibrationPattern(PATTERN);
-        ch.setSound(sound(), new AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_ALARM)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+        ch.setSound(null, null);
         ch.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
         nm.createNotificationChannel(ch);
     }
@@ -72,14 +65,14 @@ public final class Alarms {
                 .setAutoCancel(false)
                 .setTimeoutAfter(10 * 60 * 1000)
                 .setVibrate(PATTERN)
-                .setSound(sound(), AudioManager.STREAM_ALARM)
+                .setSound(null)
                 .setFullScreenIntent(fullPi, true)
                 .setContentIntent(fullPi)
                 .addAction(0, "Snooze 10 min", actionIntent(c, a, "snooze", 10))
                 .addAction(0, "Done", actionIntent(c, a, "done", 0))
                 .addAction(0, "Dismiss", actionIntent(c, a, "dismiss", 0));
         Notification n = b.build();
-        n.flags |= Notification.FLAG_INSISTENT; // repeat sound and vibration until the user responds
+        n.flags |= Notification.FLAG_INSISTENT; // repeat the vibration until the user responds
         try { NotificationManagerCompat.from(c).notify(id(key), n); } catch (SecurityException ignored) { }
     }
 

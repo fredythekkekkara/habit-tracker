@@ -23,6 +23,7 @@ The brand, colours, fonts, motion and component rules are documented in [DESIGN.
   - Amount, e.g. "8 glasses of water" or "8,000 steps"
   - Time, e.g. "30 min reading"
   - Each habit can repeat on chosen weekdays.
+- **Jump to any date:** tap the date at the top of Today or Planner to open a calendar. It has quick jumps, marks days with planned activities and shows past habit completion.
 - **Today dashboard:** all of one person's habits in one place, with streaks 🔥, a progress ring and today's plan.
 - **Day planner:**
   - A 24-hour bar showing activities by category, with a "now" marker.
@@ -40,12 +41,13 @@ The brand, colours, fonts, motion and component rules are documented in [DESIGN.
   - Habits can have reminder times, e.g. water at 08:00, 11:00 and 14:00.
   - Planner activities can remind you when they start, or 5 to 60 minutes before.
   - When a reminder rings you can **Snooze** (5, 10 or 15 minutes), **Move** it to another time, mark it **Done**, or **Dismiss** it.
-  - In the Android app, the alarm rings and vibrates until you respond, even when the phone is locked.
+  - In the Android app, the alarm vibrates (no sound) until you respond, even when the phone is locked.
 - **Habits and the planner work together:**
   - Add a habit to the planner from the Habits screen.
   - Ticking off a linked planner activity marks the habit done, and the other way round.
 - **Move to another time:**
   - Pick a new time on a clock face, or use a quick shift (+15 min, +30 min, +1 hour, +2 hours).
+  - Move it to tomorrow or any other date.
   - For repeating activities, choose whether to move only that day or every day it repeats.
   - Tend warns you about **conflicts** with other activities and offers the next free slot.
 - **Works offline:** changes are saved on the device and sync when you're back online.
@@ -146,7 +148,7 @@ The `android/` and `ios/` folders are [Capacitor](https://capacitorjs.com) proje
 |---|---|
 | `.github/workflows/android.yml` | Builds the APK on every push to `main` and publishes it to the **android-latest** release |
 | `AlarmStore` | Schedules exact alarms with `AlarmManager.setAlarmClock` and re-schedules them after a reboot |
-| `Alarms` | Shows an insistent full-screen notification that repeats sound and vibration until answered |
+| `Alarms` | Shows an insistent full-screen notification that keeps vibrating (no sound) until answered |
 | `AlarmActivity` | The lock-screen alarm, with Snooze 5/10/15, Move, Done and Dismiss. **Move** opens Tend's clock picker, which includes the conflict check |
 | Done / Dismiss | Saved on the phone and applied (and synced) the next time Tend opens |
 
